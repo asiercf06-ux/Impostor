@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Impostor - Orden Aleatorio</title>
+    <style>
+        :root { --bg: #0f172a; --card: #1e293b; --accent: #38bdf8; --danger: #ef4444; --white: #f8fafc; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: var(--white); display: flex; flex-direction: column; align-items: center; min-height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; justify-content: center; }
+        .container { background: var(--card); padding: 2rem; border-radius: 20px; width: 100%; max-width: 450px; box-shadow: 0 10px 25px rgba(0,0,0,0.3); text-align: center; }
+        h1 { color: var(--accent); margin-bottom: 20px; font-size: 1.6rem; }
+        .config-group { margin-bottom: 15px; text-align: left; background: #334155; padding: 15px; border-radius: 12px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; }
+        input[type="number"], input[type="text"] { width: 100%; padding: 10px; border-radius: 8px; border: none; font-size: 1rem; box-sizing: border-box; margin-bottom: 5px; }
+        .category-list { max-height: 120px; overflow-y: auto; margin-top: 10px; font-size: 0.85rem; }
+        .names-list { max-height: 200px; overflow-y: auto; margin-top: 10px; }
+        button { background: var(--accent); color: #0f172a; border: none; padding: 15px; border-radius: 12px; font-size: 1.1rem; font-weight: bold; cursor: pointer; width: 100%; margin-top: 10px; }
+        button.secondary { background: #64748b; color: white; }
+        #wordDisplay { font-size: 1.8rem; font-weight: bold; margin: 25px 0; color: #fbbf24; display: none; padding: 20px; border: 3px dashed #fbbf24; border-radius: 15px; background: rgba(251, 191, 36, 0.1); }
+        .hidden { display: none; }
+        .impostor-text { color: var(--danger); }
+        #turnTitle { color: var(--accent); font-size: 2rem; margin-bottom: 5px; }
+    </style>
+</head>
+<body>
+
+<div class="container" id="setup">
+    <h1>🕵️ Configuración</h1>
+    <div class="config-group">
+        <label>👥 Jugadores e Impostores:</label>
+        <div style="display: flex; gap: 10px;">
+            <input type="number" id="playerCount" value="4" min="3" onchange="generateNameInputs()">
+            <input type="number" id="impostorCount" value="1" min="1">
+        </div>
+    </div>
+    
+    <div class="config-group">
+        <label>✍️ Nombres de los Jugadores:</label>
+        <div id="namesContainer" class="names-list"></div>
+    </div>
+
+    <div class="config-group">
+        <label>📂 Categorías:</label>
+        <div id="catList" class="category-list"></div>
+    </div>
+    <button onclick="initGame()">EMPEZAR JUEGO</button>
+</div>
+
+<div class="container hidden" id="game">
+    <p>Turno de:</p>
+    <h2 id="turnTitle">Nombre</h2>
+    <p id="instruction">Pasa el móvil y pulsa para ver</p>
+    <div id="wordDisplay">PALABRA</div>
+    <button id="actionBtn" onclick="handleTurn()">VER MI PALABRA</button>
+</div>
+
+<div class="container hidden" id="endScreen">
+    <h1>¡Reparto listo!</h1>
+    <p>El orden ha sido mezclado. ¡A jugar!</p>
+    <button onclick="initGame()">REPETIR (Mezclar orden)</button>
+    <button class="secondary" onclick="goBackToSetup()">CAMBIAR AJUSTES</button>
+</div>
+
+<script>
+    const data = {
+        "🎭 Personajes Ficticios": ["Naruto", "Goku", "Luffy", "Pikachu", "Sailor Moon", "Doraemon", "Shin-chan", "Saitama", "Tanjiro", "Spider-Man", "Batman", "Iron Man", "Superman", "Joker", "Thanos", "Mickey Mouse", "Elsa", "Shrek", "Homer Simpson", "Bob Esponja", "Harry Potter", "Gandalf", "Voldemort"],
+        "🌟 Famosos e Historia": ["Messi", "Cristiano Ronaldo", "Rosalía", "Ibai Llanos", "Elon Musk", "Bad Bunny", "Taylor Swift", "MrBeast", "Michael Jackson", "Julio César", "Cleopatra", "Einstein", "Napoleon", "Marie Curie", "Mozart"],
+        "📺 Series de TV": ["Juego de Tronos", "La Casa de Papel", "Stranger Things", "Breaking Bad", "Friends", "The Office", "Elite", "Los Simpsons", "The Boys", "Squid Game"],
+        "🌍 Países": ["España", "México", "Argentina", "Colombia", "Chile", "Perú", "EEUU", "Canadá", "Francia", "Italia", "Alemania", "Japón", "China", "Brasil", "Egipto", "Reino Unido", "India"],
+        "🏥 Lugares": ["Hospital", "Aeropuerto", "Gimnasio", "Cine", "Playa", "Desierto", "Selva", "Luna", "Biblioteca", "Museo", "Estadio", "Zoológico", "Casino"],
+        "🍕 Comida": ["Pizza", "Sushi", "Taco", "Paella", "Hamburguesa", "Pasta", "Helado", "Kebab", "Tortilla", "Ramen", "Lasaña"]
+    };
+
+    let playersList = [], currentPlayers = [], impostorIndices = [], currentWord, turn, showingWord;
+
+    const catList = document.getElementById('catList');
+    for (let cat in data) {
+        catList.innerHTML += `<label style="display:block"><input type="checkbox" name="category" value="${cat}" checked> ${cat}</label>`;
+    }
+
+    function generateNameInputs() {
+        const count = document.getElementById('playerCount').value;
+        const container = document.getElementById('namesContainer');
+        const currentNames = Array.from(container.querySelectorAll('input')).map(input => input.value);
+        container.innerHTML = '';
+        for (let i = 0; i < count; i++) {
+            const val = currentNames[i] || `Jugador ${i + 1}`;
+            container.innerHTML += `<input type="text" class="player-name-input" placeholder="Nombre ${i+1}" value="${val}">`;
+        }
+    }
+
+    function initGame() {
+        const nameInputs = document.querySelectorAll('.player-name-input');
+        // Extraemos los nombres de los inputs
+        playersList = Array.from(nameInputs).map(input => input.value || "Anónimo");
+        
+        // Clonamos y mezclamos la lista para esta ronda
+        currentPlayers = [...playersList].sort(() => Math.random() - 0.5);
+
+        const totalImpostors = parseInt(document.getElementById('impostorCount').value);
+        if (totalImpostors >= currentPlayers.length) return alert("Demasiados impostores.");
+
+        const selectedCats = Array.from(document.querySelectorAll('input[name="category"]:checked')).map(cb => cb.value);
+        if (selectedCats.length === 0) return alert("Selecciona una categoría.");
+
+        let pool = [];
+        selectedCats.forEach(cat => pool = pool.concat(data[cat]));
+        currentWord = pool[Math.floor(Math.random() * pool.length)];
+
+        // Mezclamos impostores sobre la lista ya mezclada
+        impostorIndices = [];
+        while(impostorIndices.length < totalImpostors) {
+            let r = Math.floor(Math.random() * currentPlayers.length);
+            if(!impostorIndices.includes(r)) impostorIndices.push(r);
+        }
+
+        turn = 0;
+        document.getElementById('setup').classList.add('hidden');
+        document.getElementById('endScreen').classList.add('hidden');
+        document.getElementById('game').classList.remove('hidden');
+        updateUI();
+    }
+
+    function updateUI() {
+        document.getElementById('turnTitle').innerText = currentPlayers[turn];
+        document.getElementById('instruction').innerText = `Entregad el móvil a ${currentPlayers[turn]}`;
+        document.getElementById('wordDisplay').style.display = 'none';
+        document.getElementById('actionBtn').innerText = "VER MI PALABRA";
+        showingWord = false;
+    }
+
+    function handleTurn() {
+        const display = document.getElementById('wordDisplay');
+        const btn = document.getElementById('actionBtn');
+
+        if (!showingWord) {
+            display.innerHTML = impostorIndices.includes(turn) ? "<span class='impostor-text'>⚠️ ERES EL IMPOSTOR</span>" : currentWord;
+            display.style.display = 'block';
+            document.getElementById('instruction').innerText = "¡Memoriza y oculta!";
+            btn.innerText = "ENTENDIDO";
+            showingWord = true;
+        } else {
+            turn++;
+            if (turn < currentPlayers.length) updateUI();
+            else showEndScreen();
+        }
+    }
+
+    function showEndScreen() {
+        document.getElementById('game').classList.add('hidden');
+        document.getElementById('endScreen').classList.remove('hidden');
+    }
+
+    function goBackToSetup() {
+        document.getElementById('endScreen').classList.add('hidden');
+        document.getElementById('setup').classList.remove('hidden');
+    }
+
+    generateNameInputs();
+</script>
+</body>
+</html>
